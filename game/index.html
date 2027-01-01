@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>脆皮捏捏乐</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { height:100%; overflow:hidden; overscroll-behavior:none; }
+  body {
+    font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;
+    background:#e8c39a;
+    touch-action:none;
+    user-select:none; -webkit-user-select:none;
+    color:#5b3a22;
+  }
+  #stage { position:fixed; inset:0; }
+  canvas { display:block; width:100%; height:100%; touch-action:none; }
+
+  .topbar {
+    position:absolute; top:0; left:0; right:0;
+    padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 8px;
+    display:flex; align-items:flex-start; justify-content:space-between; gap:10px;
+    pointer-events:none;
+  }
+  .titlebox { pointer-events:none; }
+  .num { font-size:13px; font-weight:700; letter-spacing:2px; color:#8a5a33; }
+  .foodname { font-size:26px; font-weight:800; color:#4a2c15; line-height:1.15; text-shadow:0 1px 0 rgba(255,255,255,.45); }
+  .cat { display:inline-block; margin-top:4px; font-size:12px; font-weight:700; color:#fff;
+         background:#d98a4b; border-radius:999px; padding:2px 10px; }
+  .topbtns { display:flex; gap:8px; pointer-events:auto; }
+  .pill {
+    border:none; cursor:pointer; font:inherit; font-size:13px; font-weight:700;
+    color:#6b4020; background:rgba(255,248,238,.88);
+    border-radius:999px; padding:8px 13px;
+    box-shadow:0 2px 8px rgba(90,50,15,.22), inset 0 1px 0 #fff;
+  }
+  .pill:active { transform:scale(.95); }
+  .pill.off { opacity:.45; }
+
+  .bottombar {
+    position:absolute; left:0; right:0; bottom:0;
+    padding:8px 18px calc(env(safe-area-inset-bottom,0px) + 18px);
+    display:flex; flex-direction:column; align-items:center; gap:12px;
+    pointer-events:none;
+  }
+  .tip {
+    font-size:15px; font-weight:700; color:#6b4020;
+    background:rgba(255,248,238,.75); border-radius:999px; padding:6px 16px;
+    box-shadow:0 2px 8px rgba(90,50,15,.15);
+  }
+  .progresswrap { width:min(72vw,320px); height:8px; border-radius:99px;
+    background:rgba(120,72,32,.25); overflow:hidden; }
+  #progress { height:100%; width:0%; border-radius:99px;
+    background:linear-gradient(90deg,#f2a65a,#e2703a); transition:width .15s; }
+  .actions { display:flex; gap:14px; pointer-events:auto; }
+  .bigbtn {
+    border:none; cursor:pointer; font:inherit; font-size:17px; font-weight:800;
+    border-radius:999px; padding:13px 34px; color:#6b4020;
+    background:rgba(255,248,238,.94);
+    box-shadow:0 4px 14px rgba(90,50,15,.28), inset 0 1px 0 #fff;
+  }
+  .bigbtn.primary { background:linear-gradient(180deg,#ffb25e,#f08a3c); color:#fff;
+    text-shadow:0 1px 2px rgba(120,50,0,.35); }
+  .bigbtn:active { transform:scale(.95); }
+
+  #atlas {
+    position:absolute; inset:0; z-index:10; display:none;
+    background:linear-gradient(180deg,#f7e3c3,#eecfa5);
+    overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y;
+    padding:calc(env(safe-area-inset-top,0px) + 16px) 18px calc(env(safe-area-inset-bottom,0px) + 24px);
+  }
+  #atlas.open { display:block; }
+  .atlas-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+  .atlas-head h2 { font-size:24px; font-weight:800; color:#4a2c15; }
+  .atlas-sub { font-size:13px; color:#8a5a33; font-weight:700; margin-bottom:14px; }
+  .cat-title { font-size:16px; font-weight:800; color:#6b4020; margin:16px 0 8px; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .card {
+    position:relative; border:none; cursor:pointer; font:inherit;
+    background:rgba(255,251,244,.92); border-radius:16px; padding:12px 6px 10px;
+    box-shadow:0 2px 8px rgba(90,50,15,.16); text-align:center;
+  }
+  .card:active { transform:scale(.96); }
+  .card .dot { width:44px; height:44px; margin:0 auto 6px; border-radius:50%;
+    box-shadow:inset -6px -8px 12px rgba(0,0,0,.18), inset 5px 6px 10px rgba(255,255,255,.55); }
+  .card .nm { font-size:13px; font-weight:700; color:#4a2c15; }
+  .card .ck { position:absolute; top:6px; right:8px; width:20px; height:20px; border-radius:50%;
+    background:#e2703a; color:#fff; font-size:13px; font-weight:800; line-height:20px; display:none; }
+  .card.done .ck { display:block; }
+  .card:not(.done) .dot { filter:saturate(.35) opacity(.65); }
+  #toast {
+    position:absolute; left:50%; top:22%; transform:translate(-50%,-50%) scale(.9);
+    z-index:20; pointer-events:none; opacity:0;
+    font-size:20px; font-weight:800; color:#fff; text-shadow:0 2px 8px rgba(90,40,0,.5);
+    background:rgba(210,110,50,.88); border-radius:999px; padding:10px 24px;
+    transition:opacity .25s, transform .25s; white-space:nowrap;
+  }
+  #toast.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+
+  <div class="topbar">
+    <div class="titlebox">
+      <div class="num" id="num">01 / 24</div>
+      <div class="foodname" id="foodname">流心咸鸭蛋</div>
+      <span class="cat" id="cat">脆皮</span>
+    </div>
+    <div class="topbtns">
+      <button class="pill" id="btnSound">声音开</button>
+      <button class="pill" id="btnVibe">震动开</button>
+      <button class="pill" id="btnAtlas">图鉴</button>
+    </div>
+  </div>
+
+  <div class="bottombar">
+    <div class="tip" id="tip">沿裂缝挤，把流心推开</div>
+    <div class="progresswrap"><div id="progress"></div></div>
+    <div class="actions">
+      <button class="bigbtn" id="btnReset">重捏</button>
+      <button class="bigbtn primary" id="btnNext">下一个 →</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <div id="atlas">
+    <div class="atlas-head">
+      <h2>捏捏图鉴</h2>
+      <button class="pill" id="btnCloseAtlas">关闭</button>
+    </div>
+    <div class="atlas-sub" id="atlasSub">已捏 0 / 24</div>
+    <div id="atlasBody"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============ 数据：24 款食物 ============ */
+/* shell=脆皮/外壳色 inner=内馅色 accent=点缀色 */
+var FOODS = [
+  /* 脆皮 */
+  {name:"流心咸鸭蛋", cat:"脆皮", tip:"沿裂缝挤，把流心推开", shell:"#7fae9b", inner:"#f59b23", accent:"#ffd166"},
+  {name:"海盐薄巧",   cat:"脆皮", tip:"试试双指向中间挤",     shell:"#4a2c1a", inner:"#a8d8ea", accent:"#ffffff"},
+  {name:"糖炒栗子",   cat:"脆皮", tip:"一颗一颗挤出栗仁",     shell:"#6b3a1e", inner:"#f2c14e", accent:"#8a5a2b"},
+  {name:"爆浆烤红薯", cat:"脆皮", tip:"从中间往两边推开",     shell:"#9c4a2f", inner:"#f7b733", accent:"#e2703a"},
+  {name:"脆皮泡芙",   cat:"脆皮", tip:"轻轻按，奶油会冒出来", shell:"#d9a05b", inner:"#fff3d6", accent:"#b57a35"},
+  {name:"冰糖葫芦",   cat:"脆皮", tip:"捏碎糖壳，听脆响",     shell:"#c0392b", inner:"#e74c3c", accent:"#f5b7b1"},
+  /* 奶糯 */
+  {name:"芒果糯米饭", cat:"奶糯", tip:"把芒果和糯米挤到一起", shell:"#fdf6ec", inner:"#ffb830", accent:"#7fb069"},
+  {name:"牛乳棒",     cat:"奶糯", tip:"慢慢揉，越揉越软",     shell:"#f7e8d0", inner:"#fffaf0", accent:"#e8c39a"},
+  {name:"纯牛奶砖",   cat:"奶糯", tip:"整块压扁最解压",       shell:"#ffffff", inner:"#fdf3e3", accent:"#d9e6f2"},
+  {name:"红豆年糕",   cat:"奶糯", tip:"把红豆挤出来",         shell:"#f3e2c7", inner:"#8e3b46", accent:"#c1666b"},
+  {name:"椰奶小方",   cat:"奶糯", tip:"四四方方，捏成一滩",   shell:"#fffdf5", inner:"#f1fa8c", accent:"#cdeac0"},
+  {name:"奶盖麻薯",   cat:"奶糯", tip:"拉一拉，再压下去",     shell:"#f6e7d8", inner:"#ffffff", accent:"#d4a373"},
+  /* 果香 */
+  {name:"爆汁蜜橘",   cat:"果香", tip:"用力挤，汁水爆开",     shell:"#f08a24", inner:"#ffb347", accent:"#7fb069"},
+  {name:"青苹果片",   cat:"果香", tip:"沿着果核往外推",       shell:"#8fce62", inner:"#eaf7d0", accent:"#5a9e3d"},
+  {name:"草莓大福",   cat:"果香", tip:"小心别把草莓挤飞",     shell:"#fdeef2", inner:"#ef476f", accent:"#ffd6e0"},
+  {name:"蜜桃冻",     cat:"果香", tip:"duang 一下，再压扁",   shell:"#ffc8dd", inner:"#ff8fab", accent:"#fff0f3"},
+  {name:"葡萄冰球",   cat:"果香", tip:"一颗一颗捏爆",         shell:"#7b5ea7", inner:"#b8a9d9", accent:"#5e4b8b"},
+  {name:"西瓜软糖",   cat:"果香", tip:"把瓜瓤摊满整个袋子",   shell:"#2e933c", inner:"#ef476f", accent:"#297373"},
+  /* 混搭 */
+  {name:"抹茶红豆饼", cat:"混搭", tip:"绿的和红的一起挤",     shell:"#7a9e43", inner:"#8e3b46", accent:"#cfe0b8"},
+  {name:"芝士玉米烙", cat:"混搭", tip:"芝士拉丝的时候最爽",   shell:"#f2c14e", inner:"#ffe08a", accent:"#e2703a"},
+  {name:"可可雪媚娘", cat:"混搭", tip:"可可粉会沾满袋子",     shell:"#5c3d2e", inner:"#fff6ec", accent:"#8a5a3b"},
+  {name:"咸蛋黄肉松饼",cat:"混搭",tip:"咸香流心，慢慢推开",   shell:"#e0aa6e", inner:"#f59b23", accent:"#c98a4b"},
+  {name:"紫薯芋泥包", cat:"混搭", tip:"紫色芋泥挤出来",       shell:"#cdb4db", inner:"#9d6bc2", accent:"#ffc8dd"},
+  {name:"咖啡奶冻",   cat:"混搭", tip:"苦和甜一起摊开",       shell:"#6f4e37", inner:"#e8d5c0", accent:"#3e2723"}
+];
+var CATS = ["脆皮","奶糯","果香","混搭"];
+
+/* ============ 状态 ============ */
+var cv = document.getElementById("cv");
+var ctx = cv.getContext("2d");
+var W = 0, H = 0, DPR = 1;
+var idx = 0;                 /* 当前食物下标 */
+var press = 0;               /* 0..1 已压扁程度（保留，不完全回弹） */
+var counted = false;         /* 本款是否已计入图鉴 */
+var soundOn = true, vibeOn = true;
+var doneSet = {};
+try { doneSet = JSON.parse(localStorage.getItem("nienie-progress-v1") || "{}"); } catch(e){ doneSet = {}; }
+
+function saveProgress(){
+  try { localStorage.setItem("nienie-progress-v1", JSON.stringify(doneSet)); } catch(e){}
+}
+function doneCount(){ var n=0; for (var k in doneSet) if (doneSet[k]) n++; return n; }
+
+/* 袋子几何（按画布尺寸算） */
+function bagRect(){
+  var bw = Math.min(W*0.86, 460), bh = Math.min(H*0.56, bw*1.28);
+  return { x:(W-bw)/2, y:H*0.20, w:bw, h:bh };
+}
+function foodCenter(){
+  var b = bagRect();
+  return { x:b.x+b.w/2, y:b.y+b.h*0.54, r:Math.min(b.w,b.h)*0.34 };
+}
+
+/* ============ 内馅粒子 & 脆皮碎片 ============ */
+var fillings = [];   /* {x,y,vx,vy,r,seed} 相对食物中心，单位=半径倍数 */
+var shards = [];     /* {x,y,vx,vy,rot,vr,size,pts,loose,rest} */
+var crumbs = [];     /* 飞散小碎屑 {x,y,vx,vy,r,life,color} */
+var cracks = [];     /* 裂纹线段 {pts:[...],a} */
+
+function rand(a,b){ return a + Math.random()*(b-a); }
+
+function resetFood(){
+  press = 0; counted = !!doneSet[idx];
+  fillings = []; shards = []; crumbs = []; cracks = [];
+  var i, a, d;
+  /* 内馅：一团软粒子，初始聚在中心 */
+  for (i=0;i<90;i++){
+    a = Math.random()*Math.PI*2; d = Math.sqrt(Math.random())*0.78;
+    fillings.push({ x:Math.cos(a)*d, y:Math.sin(a)*d*0.88,
+                    vx:0, vy:0, r:rand(0.13,0.24), seed:Math.random()*10 });
+  }
+  /* 脆皮：扇形碎片拼成外壳，压到一定程度逐片松脱 */
+  var n = 26;
+  for (i=0;i<n;i++){
+    var a0 = (i/n)*Math.PI*2, a1 = ((i+1)/n)*Math.PI*2;
+    var pts = [];
+    var steps = 3;
+    for (var s=0;s<=steps;s++){
+      var aa = a0 + (a1-a0)*s/steps;
+      pts.push([Math.cos(aa)*rand(0.86,1.0), Math.sin(aa)*rand(0.86,1.0)*0.9]);
+    }
+    for (var s2=steps;s2>=0;s2--){
+      var ab = a0 + (a1-a0)*s2/steps;
+      pts.push([Math.cos(ab)*rand(0.45,0.62), Math.sin(ab)*rand(0.45,0.62)*0.9]);
+    }
+    shards.push({ x:0, y:0, vx:0, vy:0, rot:0, vr:0, pts:pts,
+                  loose:false, rest:false, shade:rand(-14,14),
+                  cx:Math.cos((a0+a1)/2)*0.72, cy:Math.sin((a0+a1)/2)*0.65 });
+  }
+  updateHeader();
+}
+
+function shadeColor(hex, amt){
+  var n = parseInt(hex.slice(1),16);
+  var r = Math.max(0,Math.min(255,(n>>16)+amt));
+  var g = Math.max(0,Math.min(255,((n>>8)&255)+amt));
+  var b = Math.max(0,Math.min(255,(n&255)+amt));
+  return "rgb("+r+","+g+","+b+")";
+}
+
+/* ============ 声音：WebAudio 合成脆皮声 ============ */
+var AC = null, masterGain = null, lastCrackAt = 0;
+function ensureAudio(){
+  if (AC) { if (AC.state === "suspended") AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = AC.createGain(); masterGain.gain.value = 0.9;
+    masterGain.connect(AC.destination);
+  } catch(e){ AC = null; }
+}
+function noiseBuffer(dur){
+  var len = Math.floor(AC.sampleRate*dur);
+  var buf = AC.createBuffer(1, len, AC.sampleRate);
+  var ch = buf.getChannelData(0);
+  for (var i=0;i<len;i++) ch[i] = Math.random()*2-1;
+  return buf;
+}
+/* 脆皮碎裂：一串短促高频噪声爆点 */
+function playCrackle(intensity){
+  if (!soundOn || !AC) return;
+  var now = AC.currentTime;
+  if (now - lastCrackAt < 0.045) return;
+  lastCrackAt = now;
+  var bursts = 2 + Math.floor(Math.random()*3 + intensity*3);
+  for (var i=0;i<bursts;i++){
+    var t = now + i*rand(0.012,0.05);
+    var src = AC.createBufferSource(); src.buffer = noiseBuffer(0.06);
+    var bp = AC.createBiquadFilter(); bp.type = "bandpass";
+    bp.frequency.value = rand(1800, 5200); bp.Q.value = rand(2,7);
+    var g = AC.createGain();
+    var vol = rand(0.08,0.30) * (0.4+intensity);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t+rand(0.03,0.09));
+    src.connect(bp); bp.connect(g); g.connect(masterGain);
+    src.start(t); src.stop(t+0.12);
+  }
+}
+/* 内馅挤压：低频黏糊声 */
+var lastSquelchAt = 0;
+function playSquelch(intensity){
+  if (!soundOn || !AC) return;
+  var now = AC.currentTime;
+  if (now - lastSquelchAt < 0.16) return;
+  lastSquelchAt = now;
+  var src = AC.createBufferSource(); src.buffer = noiseBuffer(0.25);
+  var lp = AC.createBiquadFilter(); lp.type = "lowpass";
+  lp.frequency.setValueAtTime(rand(500,900), now);
+  lp.frequency.exponentialRampToValueAtTime(140, now+0.22);
+  var g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(0.10+intensity*0.14, now+0.05);
+  g.gain.exponentialRampToValueAtTime(0.001, now+0.25);
+  src.connect(lp); lp.connect(g); g.connect(masterGain);
+  src.start(now); src.stop(now+0.3);
+}
+
+/* ============ 震动 ============ */
+var lastVibeAt = 0;
+function haptic(strength){
+  if (!vibeOn) return;
+  var now = Date.now();
+  if (now - lastVibeAt < 70) return;
+  lastVibeAt = now;
+  try {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.haptic) {
+      window.webkit.messageHandlers.haptic.postMessage(strength > 0.6 ? "heavy" : (strength > 0.3 ? "medium" : "light"));
+    }
+  } catch(e){}
+  try { if (navigator.vibrate) navigator.vibrate(strength > 0.6 ? 28 : 12); } catch(e){}
+}
+
+/* ============ 按压交互 ============ */
+var pointers = {};   /* id -> {x,y,px,py,downAt} */
+var pressPoint = null; /* 当前主要按压点（画布坐标） */
+
+function toLocal(e){
+  var r = cv.getBoundingClientRect();
+  return { x:e.clientX-r.left, y:e.clientY-r.top };
+}
+cv.addEventListener("pointerdown", function(e){
+  e.preventDefault();
+  ensureAudio();
+  var p = toLocal(e);
+  pointers[e.pointerId] = { x:p.x, y:p.y, px:p.x, py:p.y };
+  pressPoint = p;
+  applyPress(p, 0.55, 0, 0);
+  try { cv.setPointerCapture(e.pointerId); } catch(err){}
+});
+cv.addEventListener("pointermove", function(e){
+  var rec = pointers[e.pointerId];
+  if (!rec) return;
+  e.preventDefault();
+  var p = toLocal(e);
+  var dx = p.x-rec.x, dy = p.y-rec.y;
+  rec.px = rec.x; rec.py = rec.y; rec.x = p.x; rec.y = p.y;
+  pressPoint = p;
+  var speed = Math.min(1, Math.hypot(dx,dy)/26);
+  applyPress(p, 0.35+speed*0.65, dx, dy);
+});
+function endPointer(e){
+  delete pointers[e.pointerId];
+  if (Object.keys(pointers).length === 0) pressPoint = null;
+}
+cv.addEventListener("pointerup", endPointer);
+cv.addEventListener("pointercancel", endPointer);
+document.addEventListener("touchmove", function(e){ e.preventDefault(); }, {passive:false});
+
+/* 在点 p 处施压：内馅被推开摊平、脆皮开裂松脱、进度增加 */
+function applyPress(p, strength, dx, dy){
+  var c = foodCenter(), b = bagRect();
+  var lx = (p.x-c.x)/c.r, ly = (p.y-c.y)/c.r;
+  if (Math.abs(lx) > 1.9 || Math.abs(ly) > 1.9) return; /* 按太远不算 */
+  var food = FOODS[idx];
+  var before = press;
+  press = Math.min(1, press + 0.0032 + strength*0.0095);
+
+  /* 内馅粒子：被按压点推开 + 向下/向外摊 */
+  var R = 0.85;
+  for (var i=0;i<fillings.length;i++){
+    var f = fillings[i];
+    var ddx = f.x-lx, ddy = f.y-ly;
+    var dist = Math.hypot(ddx,ddy) || 0.001;
+    if (dist < R){
+      var force = (1-dist/R) * (0.05+strength*0.11);
+      f.vx += (ddx/dist)*force + dx/c.r*0.25*force*4;
+      f.vy += (ddy/dist)*force*0.8 + Math.abs(dy)/c.r*0.1 + force*0.35;
+    }
+  }
+  /* 脆皮碎片：按压点附近 + 进度达标的逐片松脱 */
+  var loosened = 0;
+  for (var j=0;j<shards.length;j++){
+    var s = shards[j];
+    if (s.loose) continue;
+    var sd = Math.hypot(s.cx-lx, s.cy-ly);
+    var threshold = 0.12 + (j/shards.length)*0.75;
+    if ((sd < 0.75 && Math.random() < strength*0.5) || press > threshold+0.18){
+      s.loose = true; loosened++;
+      var ang = Math.atan2(s.cy-ly, s.cx-lx);
+      s.vx = Math.cos(ang)*rand(0.004,0.02) + dx*0.0006;
+      s.vy = Math.sin(ang)*rand(0.002,0.012) - rand(0.002,0.01);
+      s.vr = rand(-0.06,0.06);
+      spawnCrumbs(c.x+s.cx*c.r, c.y+s.cy*c.r, food.shell, 4);
+    }
+  }
+  /* 裂纹 */
+  if (press < 0.55 && Math.random() < 0.5){
+    var pts = [], cx0 = lx, cy0 = ly, ang0 = Math.random()*Math.PI*2;
+    for (var k=0;k<4;k++){
+      pts.push([cx0,cy0]);
+      ang0 += rand(-0.7,0.7);
+      cx0 += Math.cos(ang0)*rand(0.1,0.24);
+      cy0 += Math.sin(ang0)*rand(0.1,0.24);
+    }
+    cracks.push({pts:pts, a:0.55});
+    if (cracks.length > 40) cracks.shift();
+  }
+  if (loosened > 0 || press-before > 0.008) playCrackle(strength);
+  if (press > 0.25) playSquelch(strength);
+  haptic(strength);
+
+  /* 图鉴计数 */
+  if (!counted && press >= 0.35){
+    counted = true; doneSet[idx] = true; saveProgress();
+    toast("图鉴 +1：" + food.name + "（" + doneCount() + "/24）");
+  }
+  if (press >= 1 && before < 1) toast("捏透了！点「下一个」换一款");
+  document.getElementById("progress").style.width = Math.round(press*100)+"%";
+}
+function spawnCrumbs(x,y,color,n){
+  for (var i=0;i<n;i++){
+    crumbs.push({ x:x, y:y, vx:rand(-2.4,2.4), vy:rand(-3.2,0.4),
+                  r:rand(1.5,4.2), life:1, color:color });
+  }
+  if (crumbs.length > 260) crumbs.splice(0, crumbs.length-260);
+}
+
+/* ============ 物理步进 ============ */
+function step(){
+  var b = bagRect(), c = foodCenter();
+  var floorY = (b.y+b.h-26-c.y)/c.r;      /* 袋底（相对坐标） */
+  var wallX  = (b.w/2-24)/c.r;
+  var i, f, s;
+  for (i=0;i<fillings.length;i++){
+    f = fillings[i];
+    f.vy += 0.0016;                        /* 轻微重力往下摊 */
+    f.vx *= 0.90; f.vy *= 0.90;
+    f.x += f.vx; f.y += f.vy;
+    /* 摊开后被袋壁/袋底挡住；压得越扁允许摊得越宽 */
+    var maxX = Math.min(wallX, 0.85+press*0.85);
+    if (f.x >  maxX) { f.x =  maxX; f.vx *= -0.3; }
+    if (f.x < -maxX) { f.x = -maxX; f.vx *= -0.3; }
+    if (f.y > floorY-0.08) { f.y = floorY-0.08; f.vy *= -0.25; f.vx *= 0.8; }
+    if (f.y < -1.25) { f.y = -1.25; f.vy = Math.abs(f.vy)*0.3; }
+  }
+  for (i=0;i<shards.length;i++){
+    s = shards[i];
+    if (!s.loose || s.rest) continue;
+    s.vy += 0.0011; s.vx *= 0.96; s.vy *= 0.985;
+    s.x += s.vx; s.y += s.vy; s.rot += s.vr; s.vr *= 0.96;
+    var gy = floorY - 0.55 - (i%5)*0.07;
+    if (s.y > gy){ s.y = gy; s.rest = true; s.vx = s.vy = s.vr = 0; }
+    if (s.x >  wallX-0.4) s.x =  wallX-0.4;
+    if (s.x < -wallX+0.4) s.x = -wallX+0.4;
+  }
+  for (i=crumbs.length-1;i>=0;i--){
+    var cr = crumbs[i];
+    cr.vy += 0.16; cr.x += cr.vx; cr.y += cr.vy; cr.life -= 0.012;
+    if (cr.y > b.y+b.h-20){ cr.y = b.y+b.h-20; cr.vy *= -0.35; cr.vx *= 0.7; }
+    if (cr.life <= 0) crumbs.splice(i,1);
+  }
+  /* 按住不动也持续施压（力度随时间） */
+  if (pressPoint && Object.keys(pointers).length > 0){
+    applyPress(pressPoint, 0.30, 0, 0);
+  }
+}
+
+/* ============ 绘制 ============ */
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);     ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+function drawWood(){
+  var g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,"#eecfa5"); g.addColorStop(0.55,"#e3ba8a"); g.addColorStop(1,"#d9a96f");
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  /* 木纹：正弦扰动的横线 + 木节 */
+  ctx.lineWidth = 1.4;
+  for (var i=0;i<26;i++){
+    var y0 = (H/26)*i + 8;
+    ctx.strokeStyle = "rgba(160,105,55,"+(0.10+((i*37)%10)/90)+")";
+    ctx.beginPath();
+    for (var x=0;x<=W;x+=14){
+      var y = y0 + Math.sin(x*0.012 + i*1.7)*5 + Math.sin(x*0.045+i)*1.6;
+      if (x===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  for (var k=0;k<3;k++){
+    var kx = W*(0.18+k*0.33), ky = H*(0.12+k*0.36);
+    for (var rr=4;rr<26;rr+=6){
+      ctx.strokeStyle = "rgba(150,95,45,0.16)";
+      ctx.beginPath(); ctx.ellipse(kx,ky,rr*1.5,rr,0.2,0,Math.PI*2); ctx.stroke();
+    }
+  }
+}
+function drawBagBack(b){
+  /* 袋身底色 + 阴影 */
+  ctx.save();
+  ctx.shadowColor = "rgba(90,50,15,0.35)"; ctx.shadowBlur = 26; ctx.shadowOffsetY = 12;
+  roundRect(b.x,b.y,b.w,b.h,34);
+  ctx.fillStyle = "rgba(255,252,245,0.42)"; ctx.fill();
+  ctx.restore();
+  roundRect(b.x,b.y,b.w,b.h,34);
+  ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 2.5; ctx.stroke();
+  roundRect(b.x+7,b.y+7,b.w-14,b.h-14,28);
+  ctx.strokeStyle = "rgba(190,150,105,0.35)"; ctx.lineWidth = 1.4; ctx.stroke();
+}
+function drawSeal(b){
+  /* 顶部封口边：压纹条 + 拉链线 */
+  var sh = 40;
+  ctx.save();
+  roundRect(b.x,b.y,b.w,sh,34); ctx.clip();
+  ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.fillRect(b.x,b.y,b.w,sh);
+  ctx.fillStyle = "rgba(190,150,105,0.20)";
+  for (var x=b.x+8;x<b.x+b.w-6;x+=13) ctx.fillRect(x,b.y+3,5,sh-6);
+  ctx.restore();
+  ctx.strokeStyle = "rgba(170,125,80,0.55)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(b.x+12,b.y+sh-9); ctx.lineTo(b.x+b.w-12,b.y+sh-9); ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.8)";
+  ctx.beginPath(); ctx.moveTo(b.x+12,b.y+sh-5); ctx.lineTo(b.x+b.w-12,b.y+sh-5); ctx.stroke();
+}
+function drawFood(){
+  var b = bagRect(), c = foodCenter(), food = FOODS[idx];
+  var squashY = 1 - press*0.42, spreadX = 1 + press*0.38;
+  ctx.save();
+  roundRect(b.x+4,b.y+4,b.w-8,b.h-8,30); ctx.clip();
+
+  /* 内馅：软粒子团（先画，脆皮盖在上面） */
+  var i, f;
+  for (i=0;i<fillings.length;i++){
+    f = fillings[i];
+    var fx = c.x + f.x*c.r, fy = c.y + f.y*c.r;
+    var fr = f.r*c.r*(1+press*0.25);
+    var g = ctx.createRadialGradient(fx-fr*0.35,fy-fr*0.4,fr*0.15,fx,fy,fr);
+    g.addColorStop(0, shadeColor(food.inner, 34));
+    g.addColorStop(0.65, food.inner);
+    g.addColorStop(1, shadeColor(food.inner, -26));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(fx,fy,fr,0,Math.PI*2); ctx.fill();
+  }
+  /* 内馅高光点缀 */
+  ctx.fillStyle = food.accent;
+  for (i=0;i<fillings.length;i+=7){
+    f = fillings[i];
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.arc(c.x+f.x*c.r-4, c.y+f.y*c.r-5, 3.2, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  /* 完整外壳底（未松脱区域的衬底，随压扁变形） */
+  var looseRatio = shards.filter(function(s){return s.loose;}).length / shards.length;
+  if (looseRatio < 0.92){
+    ctx.save();
+    ctx.translate(c.x,c.y); ctx.scale(spreadX,squashY);
+    var og = ctx.createRadialGradient(-c.r*0.3,-c.r*0.4,c.r*0.2,0,0,c.r*1.02);
+    og.addColorStop(0, shadeColor(food.shell, 30));
+    og.addColorStop(0.7, food.shell);
+    og.addColorStop(1, shadeColor(food.shell, -30));
+    ctx.globalAlpha = 1 - looseRatio*0.85;
+    ctx.fillStyle = og;
+    ctx.beginPath(); ctx.ellipse(0,0,c.r*0.98,c.r*0.88,0,0,Math.PI*2); ctx.fill();
+    /* 外壳纹理点 */
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    for (i=0;i<26;i++){
+      var a = i*2.399, d = c.r*Math.sqrt((i%13)/13)*0.82;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a)*d, Math.sin(a)*d*0.88, 2.6, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  /* 裂纹 */
+  ctx.strokeStyle = "rgba(60,35,18,0.55)"; ctx.lineWidth = 1.6; ctx.lineCap = "round";
+  for (i=0;i<cracks.length;i++){
+    var crk = cracks[i];
+    ctx.globalAlpha = crk.a * (1-looseRatio*0.7);
+    ctx.beginPath();
+    for (var k=0;k<crk.pts.length;k++){
+      var px = c.x + crk.pts[k][0]*c.r*spreadX;
+      var py = c.y + crk.pts[k][1]*c.r*squashY;
+      if (k===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  /* 脆皮碎片 */
+  for (i=0;i<shards.length;i++){
+    var s = shards[i];
+    ctx.save();
+    if (s.loose){
+      ctx.translate(c.x+s.x*c.r, c.y+s.y*c.r);
+      ctx.rotate(s.rot);
+      ctx.translate(s.cx*c.r*0.55, s.cy*c.r*0.55);
+      ctx.scale(0.82,0.82);
+    } else {
+      ctx.translate(c.x,c.y); ctx.scale(spreadX,squashY);
+    }
+    ctx.beginPath();
+    for (var j=0;j<s.pts.length;j++){
+      var qx = s.pts[j][0]*c.r, qy = s.pts[j][1]*c.r;
+      if (j===0) ctx.moveTo(qx,qy); else ctx.lineTo(qx,qy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = shadeColor(food.shell, Math.round(s.shade) + (s.loose?-8:6));
+    ctx.globalAlpha = s.loose ? 0.96 : 0.92;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(70,40,18,0.35)"; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+
+  /* 飞散碎屑 */
+  for (i=0;i<crumbs.length;i++){
+    var cr = crumbs[i];
+    ctx.globalAlpha = Math.max(0, cr.life);
+    ctx.fillStyle = cr.color;
+    ctx.beginPath(); ctx.arc(cr.x,cr.y,cr.r,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+function drawBagFront(b){
+  /* 塑料高光：斜向亮带 + 边缘反光 */
+  ctx.save();
+  roundRect(b.x,b.y,b.w,b.h,34); ctx.clip();
+  var g = ctx.createLinearGradient(b.x,b.y,b.x+b.w,b.y+b.h);
+  g.addColorStop(0,"rgba(255,255,255,0.34)");
+  g.addColorStop(0.28,"rgba(255,255,255,0.05)");
+  g.addColorStop(0.55,"rgba(255,255,255,0.16)");
+  g.addColorStop(0.78,"rgba(255,255,255,0.02)");
+  g.addColorStop(1,"rgba(255,255,255,0.20)");
+  ctx.fillStyle = g; ctx.fillRect(b.x,b.y,b.w,b.h);
+  ctx.fillStyle = "rgba(255,255,255,0.5)";
+  ctx.beginPath();
+  ctx.ellipse(b.x+b.w*0.24, b.y+b.h*0.30, b.w*0.07, b.h*0.20, 0.35, 0, Math.PI*2);
+  ctx.fill();
+  /* 按压点凹陷阴影 */
+  if (pressPoint){
+    var rg = ctx.createRadialGradient(pressPoint.x,pressPoint.y,4,pressPoint.x,pressPoint.y,64);
+    rg.addColorStop(0,"rgba(90,50,20,0.20)");
+    rg.addColorStop(0.7,"rgba(90,50,20,0.05)");
+    rg.addColorStop(1,"rgba(90,50,20,0)");
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(pressPoint.x,pressPoint.y,64,0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+  drawSeal(b);
+}
+function frame(){
+  step();
+  var b = bagRect();
+  drawWood();
+  drawBagBack(b);
+  drawFood();
+  drawBagFront(b);
+  requestAnimationFrame(frame);
+}
+
+/* ============ UI ============ */
+function pad(n){ return (n<10?"0":"")+n; }
+function updateHeader(){
+  var food = FOODS[idx];
+  document.getElementById("num").textContent = pad(idx+1)+" / 24";
+  document.getElementById("foodname").textContent = food.name;
+  document.getElementById("cat").textContent = food.cat;
+  document.getElementById("tip").textContent = food.tip;
+  document.getElementById("progress").style.width = Math.round(press*100)+"%";
+}
+var toastTimer = null;
+function toast(msg){
+  var t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 1600);
+}
+function buildAtlas(){
+  var body = document.getElementById("atlasBody");
+  body.innerHTML = "";
+  document.getElementById("atlasSub").textContent =
+    "已捏 " + doneCount() + " / 24" + (doneCount()===24 ? "，全图鉴集齐！" : "，点卡片可以直接捏那一款");
+  CATS.forEach(function(cat){
+    var h = document.createElement("div");
+    h.className = "cat-title"; h.textContent = cat;
+    body.appendChild(h);
+    var grid = document.createElement("div"); grid.className = "grid";
+    FOODS.forEach(function(food, i){
+      if (food.cat !== cat) return;
+      var card = document.createElement("button");
+      card.className = "card" + (doneSet[i] ? " done" : "");
+      card.innerHTML = '<span class="ck">✓</span>' +
+        '<div class="dot" style="background:radial-gradient(circle at 35% 30%,' +
+        shadeColor(food.inner,30) + ',' + food.inner + ' 55%,' + food.shell + ')"></div>' +
+        '<div class="nm">' + pad(i+1) + " " + food.name + "</div>";
+      card.addEventListener("click", function(){
+        idx = i; resetFood();
+        document.getElementById("atlas").classList.remove("open");
+      });
+      grid.appendChild(card);
+    });
+    body.appendChild(grid);
+  });
+}
+document.getElementById("btnReset").addEventListener("click", function(){
+  ensureAudio(); resetFood(); playCrackle(0.3); haptic(0.3);
+});
+document.getElementById("btnNext").addEventListener("click", function(){
+  ensureAudio();
+  idx = (idx+1) % FOODS.length;
+  resetFood(); playCrackle(0.4); haptic(0.4);
+});
+document.getElementById("btnAtlas").addEventListener("click", function(){
+  buildAtlas();
+  document.getElementById("atlas").classList.add("open");
+});
+document.getElementById("btnCloseAtlas").addEventListener("click", function(){
+  document.getElementById("atlas").classList.remove("open");
+});
+document.getElementById("btnSound").addEventListener("click", function(){
+  soundOn = !soundOn; ensureAudio();
+  this.textContent = soundOn ? "声音开" : "声音关";
+  this.classList.toggle("off", !soundOn);
+  if (soundOn) playCrackle(0.5);
+});
+document.getElementById("btnVibe").addEventListener("click", function(){
+  vibeOn = !vibeOn;
+  this.textContent = vibeOn ? "震动开" : "震动关";
+  this.classList.toggle("off", !vibeOn);
+  if (vibeOn) haptic(0.6);
+});
+
+/* ============ 尺寸 & 启动 ============ */
+function resize(){
+  DPR = Math.min(3, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener("resize", resize);
+window.addEventListener("orientationchange", function(){ setTimeout(resize, 60); });
+resize();
+resetFood();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
